@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.alibaba.cola.statemachine.Condition;
 import com.alibaba.cola.statemachine.State;
 import com.alibaba.cola.statemachine.StateMachine;
 import com.alibaba.cola.statemachine.Transition;
@@ -106,13 +107,10 @@ public class StateMachineImpl<S, E, C> implements StateMachine<S, E, C> {
         }
 
         for (Transition<S, E, C> transition : transitions) {
-            Transition<S, E, C> transit = null;
-            if (transition.getCondition() == null) {
-                transit = transition;
-            } else if (transition.getCondition().isSatisfied(context)) {
-                transit = transition;
+            Condition<C> condition = transition.getCondition();
+            if (condition == null || condition.isSatisfied(context)) {
+                result.add(transition);
             }
-            result.add(transit);
         }
         return result;
     }

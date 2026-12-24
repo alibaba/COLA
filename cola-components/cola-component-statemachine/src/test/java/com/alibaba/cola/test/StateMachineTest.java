@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -237,6 +238,39 @@ public class StateMachineTest {
         Assertions.assertEquals(States.STATE4,target2);
         States target3 = stateMachine.fireEvent(StateMachineTest.States.STATE3, StateMachineTest.Events.EVENT2, new Context());
         Assertions.assertEquals(States.STATE4,target3);
+    }
+
+    @Test
+    public void testParallelSkipsUnmatchedTransitions() {
+        StateMachineBuilder<States, Events, Context> builder = StateMachineBuilderFactory.create();
+        builder.externalTransition()
+            .from(States.STATE1).to(States.STATE2).on(Events.EVENT1)
+            .when(ctx -> false)
+            .perform((from, to, event, ctx) -> Assertions.fail("Unmatched transition executed"));
+        builder.externalParallelTransition()
+            .from(States.STATE1).toAmong(States.STATE3, States.STATE4).on(Events.EVENT1)
+            .when(ctx -> true)
+            .perform(doAction());
+        StateMachine<States, Events, Context> machine = builder.build("ParallelPartialMatch");
+
+        List<States> targets = machine.fireParallelEvent(States.STATE1, Events.EVENT1, new Context());
+        Assertions.assertEquals(List.of(States.STATE3, States.STATE4), targets);
+    }
+
+    @Test
+    public void testParallelNoMatchCallsFailCallbackOnce() {
+        StateMachineBuilder<States, Events, Context> builder = StateMachineBuilderFactory.create();
+        builder.externalParallelTransition()
+            .from(States.STATE1).toAmong(States.STATE2, States.STATE3).on(Events.EVENT1)
+            .when(ctx -> false)
+            .perform(doAction());
+        List<States> failures = new ArrayList<>();
+        builder.setFailCallback((source, event, ctx) -> failures.add(source));
+        StateMachine<States, Events, Context> machine = builder.build("ParallelNoMatch");
+
+        List<States> targets = machine.fireParallelEvent(States.STATE1, Events.EVENT1, new Context());
+        Assertions.assertEquals(List.of(States.STATE1), targets);
+        Assertions.assertEquals(List.of(States.STATE1), failures);
     }
 
     private Condition<Context> checkCondition() {
