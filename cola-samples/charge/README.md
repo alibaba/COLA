@@ -35,5 +35,28 @@ _注意：在一次通话过程中，通话控制系统可能会调用多次计�
 ## 计费系统和周边系统的关系
 ![img.png](img.png)
 
+## 一次通话的计费过程
 
+同一通电话，通话控制系统先后上报了两次通话时长，为什么会有四条计费记录？
 
+```mermaid
+classDiagram
+    Session "1" <-- "0..*" ChargeRecord : sessionId
+    Account "1" <-- "0..*" ChargeRecord : phoneNo
+    Account "1" --> "*" ChargePlan : 套餐
+    Account --> Money : 余额
+    ChargeRecord --> Money : 费用
+```
+
+- **实体**：`Session` 用 `sessionId` 标识一次通话，`ChargeRecord` 用自己的 ID 标识一条计费记录。同一次通话中，主叫和被叫的计费记录有相同的 `sessionId`，通过 `phoneNo` 和 `callType` 区分双方。
+- **聚合根**：从套餐计费的角度看，可以把账户 `Account` 看作聚合根。应用层通过 [Account.charge](src/main/java/com/huawei/charging/domain/account/Account.java) 发起计费，由账户根据所订购的套餐（`ChargePlan`）按优先级执行计费规则，生成计费记录。
+- **值对象**：账户余额和通话费用都用 `Money` 表示，单位是角。两个 `Money` 的金额相同，值就相等。
+
+以主叫和被叫都使用基础套餐为例，通话控制系统先后上报了 2 分钟和 5 分钟。[ChargeServiceImpl.charge](src/main/java/com/huawei/charging/application/ChargeServiceImpl.java) 从累计通话时长中减去已计费时长（`Session.chargedDuration`），再分别对主叫和被叫计费。
+
+| 累计通话时长 | 本次计费时长 | 主叫费用 | 被叫费用 |
+| --- | --- | --- | --- |
+| 2 分钟 | 2 分钟 | 1 元 | 0.8 元 |
+| 5 分钟 | 5 - 2 = 3 分钟 | 1.5 元 | 1.2 元 |
+
+每次计费，主叫和被叫各产生一条基础套餐的计费记录，两次计费一共四条。
